@@ -42,7 +42,7 @@ dt = 0.1;
 [psi_x, psi_y] = gradient(psi_blur);
 [psi_xx, psi_xy] = gradient(psi_x);
 [psi_yx, psi_yy] = gradient(psi_y);
-grad_phi = gradient(phi);
+%grad_phi = gradient(phi);
 
 
 grad_psi = (psi_x.^2 + psi_y.^2);
@@ -59,7 +59,7 @@ t_end = 15000;
 
 psi = psi_blur;
 
-frames = zeros([size(psi_blur), floor(length(0:dt:t_end)/100)]);
+frames_gradient = zeros([size(psi_blur), floor(length(0:dt:t_end)/100)]);
 dt = 1;
 n = 1;
 for i = 0:dt:t_end
@@ -80,7 +80,7 @@ for i = 0:dt:t_end
     % Do I update C in time? Or phi? In either case, how do I do that?
     % Update psi
     if mod(n+1, 10) == 0
-        frames(:, :, n) = zero_cross;
+        frames_gradient(:, :, n) = zero_cross;
         %imshow(zero_cross)
         %pause(0.1)
     end
@@ -94,7 +94,7 @@ t_end = 15000;
 n = 1;
 dt = 1;
 
-frames = zeros([size(psi_blur), floor(length(0:dt:t_end)/100)]);
+frames_curvature = zeros([size(psi_blur), floor(length(0:dt:t_end)/100)]);
 psi = psi_blur;
 for i = 0:dt:t_end
     % Calculate gradients
@@ -116,7 +116,7 @@ for i = 0:dt:t_end
     % Do I update C in time? Or phi? In either case, how do I do that?
     % Update psi
     if mod(n+1, 10) == 0
-        frames(:, :, n) = zero_cross;
+        frames_curvature(:, :, n) = zero_cross;
         % imshow(zero_cross)
         % pause(0.1)
     end
@@ -126,47 +126,74 @@ end
 toc
 %%
 
-%v = VideoWriter('curveflow_directgradient.mp4', 'MPEG-4');
-v = VideoWriter('curveflow_curvaturegradient.mp4', 'MPEG-4');
+v0 = VideoWriter('curveflow_directgradient.mp4', 'MPEG-4');
+v1 = VideoWriter('curveflow_curvaturegradient.mp4', 'MPEG-4');
 
-open(v)
+open(v0)
+open(v1)
 i = 1;
-for l = 1:size(frames, 3)
+for l = 1:size(frames_curvature, 3)
     if mod((l+1), 10) == 0
-        img = frames(:, :, l);
-        writeVideo(v, img)
+        img0 = frames_gradient(:,:,l);
+        img1 = frames_curvature(:, :, l);
+        writeVideo(v0, img0)
+        writeVideo(v1, img1)
+        
         if l < 10
             disp(l)
         end
         if i == 9
-            disp('yes')
-            img = frames(:,:, i);
-            imwrite(img, 'curvaturegradient_frame1.png')
+            img0 = frames_gradient(:,:,i);
+            img1 = frames_curvature(:,:, i);
+            imwrite(img0, 'directgradient_frame1.png')
+            imwrite(img1, 'curvaturegradient_frame1.png')
         elseif i == 999
-            img = frames(:,:,i);
-            imwrite(img, 'curvaturegradient_frame1000.png')
+            img0 = frames_gradient(:,:,i);
+            img1 = frames_curvature(:,:,i);
+            imwrite(img0, 'directgradient_frame1000.png')
+            imwrite(img1, 'curvaturegradient_frame1000.png')
         elseif i == 4999
-            img = frames(:,:,i);
-            imwrite(img, 'curvaturegradient_frame5000.png')
+            img0 = frames_gradient(:,:,i);
+            img1 = frames_curvature(:,:,i);
+            imwrite(img0, 'directgradient_frame5000.png')
+            imwrite(img1, 'curvaturegradient_frame5000.png')
         elseif i == 9999
-            img = frames(:,:,i);
-            imwrite(img, 'curvaturegradient_frame10k.png')
+            img0 = frames_gradient(:,:,i);
+            img1 = frames_curvature(:,:,i);
+            imwrite(img0, 'directgradient_frame10k.png')
+            imwrite(img1, 'curvaturegradient_frame10k.png')
         elseif i == 14999
-            img = frames(:,:,i);
-            imwrite(img, 'curvaturegradient_frame15k.png')
+            img0 = frames_gradient(:,:,i);
+            img1 = frames_curvature(:,:,i);
+            imwrite(img0, 'directgradient_frame15k.png')
+            imwrite(img1, 'curvaturegradient_frame15k.png')
         end
     end
 
     i = i + 1;
 end
 
-close(v)
+close(v0)
+close(v1)
 
 %%
 
 % Import bunny point cloud
 point_cloud = pcread('bunny_0_points.ply');
 pcshow(point_cloud)
+%%
+N = 512;
+V = true(N, N, N); % Volume boolean init
+V(2:end-1, 2:end-1, 2:end-1) = false; % Make hollow
+
+idx = find(V); % all true (shell) values of V
+[i,j,k] = ind2sub(size(V), idx);
+pts = ([i, j, k]) - 0.5;
+pc = pointCloud(pts);
+pcshow(pc)
+
+
+%%
 
 % Create 512x512x512 cube
 xc = 0;
