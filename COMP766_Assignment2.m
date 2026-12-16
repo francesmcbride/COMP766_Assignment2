@@ -181,16 +181,105 @@ close(v1)
 % Import bunny point cloud
 point_cloud = pcread('bunny_0_points.ply');
 pcshow(point_cloud)
+
 %%
-N = 512;
+
+% Create a 3D binary image
+
+test = zeros(512,512,512, 'uint8');
+
+% Cube is going to be 64x64x64 voxels, centered in the middle of the frame
+N = 64;
+cube = ones(N, N, N, 'uint8') * 255;
+cube(2:end-1, 2:end-1, 2:end-1) = 0;
+
+x = -64/2:64/2;
+y = x;
+[X, Y] = meshgrid(x, y);
+F = X.*exp(-X.^2-Y.^2);
+
+scatter3(X, Y, Y)
+
+%%
+N = 64;
 V = true(N, N, N); % Volume boolean init
 V(2:end-1, 2:end-1, 2:end-1) = false; % Make hollow
 
 idx = find(V); % all true (shell) values of V
 [i,j,k] = ind2sub(size(V), idx);
-pts = ([i, j, k]) - 0.5;
+pts = ([i, j, k]);
 pc = pointCloud(pts);
 pcshow(pc)
+
+%%
+l = 512;
+offset = l/2 - N/2;
+cube_space = zeros(l, l, l, 'uint8');
+
+P = double(pc.Location);          % N x 3
+idx = round(P + [offset, offset, offset]);             % for centers at 0.5..511.5 -> 1..512
+% (for origin-centered clouds use: round(P + l/2 + 0.5))
+
+ok = all(idx >= 1 & idx <= l, 2); % drop anything out of range
+idx = idx(ok, :);
+
+lin = sub2ind([l l l], idx(:,1), idx(:,2), idx(:,3));
+cube_space(lin) = 255;
+imshow3D(cube_space)
+
+cube_space_complement = imcomplement(cube_space);
+psi_positive_3d = bwdist(cube_space);
+psi_negative_3d = bwdist(cube_space_complement);
+
+%%
+psi_3d = zeros(size(psi_positive_3d));
+psi_3d(psi_positive_3d == 0) = -psi_negative_3d(psi_positive_3d == 0);
+psi_3d(psi_negative_3d == 0) = psi_positive_3d(psi_negative_3d == 0);
+sigma = 1.0;
+psi_blur_3d = imgaussfilt(psi_3d, sigma);
+
+
+%%
+dt = 1; t_end = 10;
+psi_3d = psi_blur_3d;
+pts_frames = {};                       % store point lists, not volumes
+for t = 0:dt:t_end
+    [psi_x, psi_y, psi_z] = gradient(psi_3d);
+    [psi_xx, psi_xy, psi_xz] = gradient(psi_x);
+    [~,      psi_yy, psi_yz] = gradient(psi_y);
+    [~,      ~,      psi_zz] = gradient(psi_z);
+
+    g2  = psi_x.^2 + psi_y.^2 + psi_z.^2 + 1e-8;
+    num = (psi_yy+psi_zz).*psi_x.^2 + (psi_xx+psi_zz).*psi_y.^2 ...
+        + (psi_xx+psi_yy).*psi_z.^2 ...
+        - 2*psi_x.*psi_y.*psi_xy - 2*psi_x.*psi_z.*psi_xz - 2*psi_y.*psi_z.*psi_yz;
+
+    psi_3d = psi_3d + dt * num ./ g2;
+
+    idx = find(abs(psi_3d) < 0.3);
+    [a, b, c] = ind2sub(size(psi_3d), idx);
+    pts_frames{end+1} = single([a b c]);
+end
+%%
+for f = 1:numel(pts_frames)
+    pcshow(pointCloud(pts_frames{f})); axis equal; view(3); drawnow; pause(0.5)
+end
+
+%%
+
+% If a point in frames_curvature is nonzero, make that a point in the point
+% cloud
+
+curve_flow_cloud = zeros(size(frames_curvature));
+for frame = 1:t_end+1
+    idx = find(frames_curvature(:,:,:,frame) ~= 0);
+    [i, j, k] = ind2sub(size(frames_curvature(:,:,:,frame)), idx);
+    pts = ([i, j, k]);
+    pc = pointCloud(pts);
+    pcshow(pc)
+    pause(1)
+end
+
 
 
 %%
